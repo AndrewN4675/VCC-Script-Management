@@ -33,7 +33,6 @@ services:
         condition: service_healthy
     environment:
       MONGO_URI: mongodb://${MONGO_USER:-admin}:${MONGO_PASSWORD:-secret}@mongodb:27017/${MONGO_DB:-vccwebsite}?authSource=admin
-      PORT: ${PORT:-8080}
       ALLOWED_ORIGINS: ${ALLOWED_ORIGINS:-*}
       # Base URL used in emailed set-password links
       APP_URL: ${APP_URL:-http://localhost:8080}
@@ -49,6 +48,8 @@ services:
       # OKTA_ISSUER: ${OKTA_ISSUER:-https://login.wsu.edu/oauth2/default}
       # OKTA_CLIENT_ID: ${OKTA_CLIENT_ID:-0oa19yes4cwMmJvwk2p8}
     ports:
+      # PORT picks the port on this computer. Inside the container the app
+      # always listens on 8080 (set in the Dockerfile).
       - "${PORT:-8080}:8080"
     volumes:
       - actor_db:/app/data

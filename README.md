@@ -87,6 +87,35 @@ Run the Docker services and Vite frontend in separate terminals. Stop each proce
 - To run the frontend without the backend, set `VITE_USE_MOCK=true` in `.env.local`, then run `npm run dev`.
 - The active frontend is `code/Frontend`. The root-level `Frontend` directory is legacy and should not be used for development.
 
+## Hosting for a team
+
+To let several people use the app, run it on one always-on Windows computer (the "host"). Everyone else only needs a web browser and a connection to the same network (the app is meant for the campus network, not the public internet).
+
+### One-time setup on the host
+
+1. Install Docker Desktop and set it to start when you sign in (Settings > General). Turn off sleep in Windows power settings, so the app stays reachable.
+2. Open PowerShell in the repository folder and run it with the address people will type, and the first admin's name and email:
+
+   ```powershell
+   .\start-host.ps1 -AppUrl http://VCC-DESKTOP:8080 -AdminName "Nathan Smith" -AdminEmail nathan@example.edu
+   ```
+
+   Use the host's computer name or fixed address in place of `VCC-DESKTOP`. Set-password links are built from this address, so settle it before sending any links. The first run takes a few minutes. The script creates `.env` with random secrets, starts the app in the background, and prints a one-time link for the admin.
+3. Open the printed link and choose a password. The link works once and expires after 48 hours.
+4. From a second computer, open the same address you gave `-AppUrl` and check you can log in. If it doesn't load, Windows Firewall is the usual cause; the script prints the one command that opens it (run it in an Administrator PowerShell).
+
+### Day to day
+
+- **Approving someone:** they request access on the login page. An admin opens **Access Requests**, picks a role, clicks **Approve**, then copies the link shown and sends it to them (email or Teams). The link can't be shown again.
+- **Forgotten password:** an admin clicks **Reset password** next to their name in the **Users** list and sends them the new link. This also logs them out.
+- **If the only admin forgets their password:** on the host, run
+  `docker compose --env-file .env -f Docker\docker-compose.yml exec -e ADMIN_RESET=true -e ADMIN_EMAIL=nathan@example.edu backend ./seed-admin`
+  and open the link it prints. Having two admins avoids this.
+- **After an update:** `git pull`, then run `.\start-host.ps1` again. Your settings and data are kept.
+- **Stopping the app:** `docker compose --env-file .env -f Docker\docker-compose.yml down`. This keeps all data. **Never add `-v`**: it deletes every account and script.
+
+Accounts live in a Docker volume on the host, and the scripts live in MongoDB, also on the host. Nothing is backed up automatically yet.
+
 ## Functionality
 
 After installation, the main workflow is:
