@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { Link, useLocation } from "react-router-dom";
 import { downloadScriptPdf, previewScriptPdf } from "../pdf/script";
 import ScriptPdfMenu from "../components/ScriptPdfMenu";
-import { formatTitleWithDobAge } from "../utils/patientAge";
+import { formatTitleWithAge } from "../utils/patientAge";
 
 // handles pick first text
 const pickFirstText = (...values) => {
@@ -42,13 +42,7 @@ const FormsListRow = ({ item, onArtifacts, onPropose, onDelete, onSendBackToRequ
     item?.admin?.reson_for_visit,
     item?.admin?.reason_for_visit
   ) || "Untitled";
-  const dob =
-    currentFields?.patient?.date_of_birth
-    || currentFields?.patient?.dob
-    || item?.patient?.date_of_birth
-    || item?.patient?.dob
-    || "";
-  const displayTitle = formatTitleWithDobAge(title, dob) || "Untitled";
+  const displayTitle = formatTitleWithAge(title, currentFields?.patient || item?.patient) || "Untitled";
   const patient = pickFirstText(
     currentFields?.patient?.name,
     typeof item?.patient === "string" ? item.patient : item?.patient?.name,

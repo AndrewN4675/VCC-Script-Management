@@ -69,7 +69,7 @@ export const Part3 = ({ model }) => {
   return (
     <PartCard part={3}>
       <Field label="Patient Name" value={n.patientName} />
-      <Field label="Date of Birth YYYY-MM-DD" value={n.dob} emptyText="Not provided" />
+      <Field label="Date of Birth" value={n.dob} emptyText="Not provided" />
       <Field label="Reason for Visit" value={n.reasonForVisit} />
       {n.vitalsIncluded ? (
         <>
