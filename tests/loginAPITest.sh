@@ -146,7 +146,24 @@ run_test "Malformed JSON" 400 POST /api/auth/login 'not json at all'
 
 run_test "GET not allowed" 405 GET /api/auth/login
 
-run_test "Old /api/login route is gone" 404 POST /api/login \
+# Not a 404 check: when the server also serves the frontend (as in Docker), an
+# unknown URL returns the web page with 200. What matters is that it logs no one in.
+old_login=$(curl -s -X POST "$BASE_URL/api/login" -H "Content-Type: application/json" \
+    -d "{\"email\":\"$ADMIN_EMAIL\",\"password\":\"$ADMIN_PASSWORD\"}")
+check "Old /api/login route no longer logs anyone in" \
+    "$(echo "$old_login" | grep -q '"token"' || echo true)"
+
+# ── Lockout after repeated wrong passwords ────────────────────────────────────
+# Uses a made-up email, so it only locks that address (for a few minutes).
+
+LOCK_EMAIL="lockout.$RUN_ID@example.com"
+for attempt in 1 2 3 4 5; do
+    run_test "Wrong password, attempt $attempt" 401 POST /api/auth/login \
+        "{\"email\":\"$LOCK_EMAIL\",\"password\":\"wrong-$attempt\"}"
+done
+run_test "Locked out after 5 failures" 429 POST /api/auth/login \
+    "{\"email\":\"$LOCK_EMAIL\",\"password\":\"wrong-6\"}"
+run_test "Admin is not affected by another email's lockout" 200 POST /api/auth/login \
     "{\"email\":\"$ADMIN_EMAIL\",\"password\":\"$ADMIN_PASSWORD\"}"
 
 # ── JWT on protected route (GET /api/user) ────────────────────────────────────
@@ -188,8 +205,10 @@ run_test "Approve unknown id" 404 POST /api/admin/requests/999999/approve \
 run_test "Approve non-numeric id" 400 POST /api/admin/requests/abc/approve \
     '{"role":"requester"}' "Bearer $token"
 
-run_test "Approve pending user as script viewer" 204 POST "/api/admin/requests/$pat_id/approve" \
+run_test "Approve pending user as script viewer" 200 POST "/api/admin/requests/$pat_id/approve" \
     '{"role":"script viewer"}' "Bearer $token"
+setup_token=$(echo "$body" | sed -n 's/.*token=\([^"]*\)".*/\1/p')
+check "Approval returns a setup link" "$([ -n "$setup_token" ] && echo true)"
 
 run_test "Approve same user again" 409 POST "/api/admin/requests/$pat_id/approve" \
     '{"role":"admin"}' "Bearer $token"
@@ -211,8 +230,8 @@ run_test "Approved user still cannot log in (no password yet)" 401 POST /api/aut
     "{\"email\":\"$NEW_EMAIL\",\"password\":\"\"}"
 
 # ── POST /api/auth/setup-password ─────────────────────────────────────────────
-# The raw token only appears in the server console, so the happy path is
-# covered by the Go tests; these check the rejections.
+# These check the rejections. The happy path, using the link from approval,
+# follows in the next section.
 
 run_test "Setup with unknown token" 400 POST /api/auth/setup-password \
     '{"token":"not-a-real-token","password":"correct horse battery"}'
@@ -232,6 +251,60 @@ run_test "Setup with 73-byte password" 400 POST /api/auth/setup-password \
 run_test "Setup with malformed JSON" 400 POST /api/auth/setup-password 'not json at all'
 
 run_test "Setup GET not allowed" 405 GET /api/auth/setup-password
+
+# ── Setup link from approval, then admin password reset ───────────────────────
+
+PAT_PASSWORD="first-password-$RUN_ID"
+PAT_NEW_PASSWORD="second-password-$RUN_ID"
+login_body() { echo "{\"email\":\"$NEW_EMAIL\",\"password\":\"$1\"}"; }
+token_of() { echo "$body" | sed -n 's/.*"token":"\([^"]*\)".*/\1/p'; }
+
+run_test "Set password with the link from approval" 204 POST /api/auth/setup-password \
+    "{\"token\":\"$setup_token\",\"password\":\"$PAT_PASSWORD\"}"
+
+run_test "Setup link cannot be used twice" 400 POST /api/auth/setup-password \
+    "{\"token\":\"$setup_token\",\"password\":\"another-password-$RUN_ID\"}"
+
+run_test "New user logs in" 200 POST /api/auth/login "$(login_body "$PAT_PASSWORD")"
+pat_token=$(token_of)
+
+run_test "Current admin" 200 GET /api/user "" "Bearer $token"
+admin_id=$(echo "$body" | sed -n 's/.*"id":\([0-9]*\).*/\1/p')
+
+run_test "List users without token" 401 GET /api/admin/users
+
+run_test "List users as non-admin" 403 GET /api/admin/users "" "Bearer $pat_token"
+
+run_test "List users as admin" 200 GET /api/admin/users "" "Bearer $token"
+check "New user is listed as active" \
+    "$(echo "$body" | grep -q "\"email\":\"$NEW_EMAIL\"[^}]*\"status\":\"active\"" && echo true)"
+check "Denied user is not listed" \
+    "$(echo "$body" | grep -q "\"email\":\"$SAM_EMAIL\"" || echo true)"
+
+run_test "Reset without token" 401 POST "/api/admin/users/$pat_id/reset-password"
+
+run_test "Reset as non-admin" 403 POST "/api/admin/users/$pat_id/reset-password" "" "Bearer $pat_token"
+
+run_test "Reset unknown user" 404 POST /api/admin/users/999999/reset-password "" "Bearer $token"
+
+run_test "Reset non-numeric id" 400 POST /api/admin/users/abc/reset-password "" "Bearer $token"
+
+run_test "Reset own account is refused" 400 POST "/api/admin/users/$admin_id/reset-password" "" "Bearer $token"
+
+run_test "Reset denied user" 409 POST "/api/admin/users/$sam_id/reset-password" "" "Bearer $token"
+
+run_test "Reset the new user's password" 200 POST "/api/admin/users/$pat_id/reset-password" "" "Bearer $token"
+reset_token=$(echo "$body" | sed -n 's/.*token=\([^"]*\)".*/\1/p')
+check "Reset returns a setup link" "$([ -n "$reset_token" ] && echo true)"
+
+run_test "Old password stops working after reset" 401 POST /api/auth/login "$(login_body "$PAT_PASSWORD")"
+
+run_test "Old session stops working after reset" 401 GET /api/user "" "Bearer $pat_token"
+
+run_test "Set a new password with the reset link" 204 POST /api/auth/setup-password \
+    "{\"token\":\"$reset_token\",\"password\":\"$PAT_NEW_PASSWORD\"}"
+
+run_test "Log in with the new password" 200 POST /api/auth/login "$(login_body "$PAT_NEW_PASSWORD")"
 
 # ── Summary ───────────────────────────────────────────────────────────────────
 

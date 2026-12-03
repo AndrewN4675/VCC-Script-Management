@@ -21,6 +21,7 @@ describe("routes and admin visibility", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     api.listAccessRequests.mockResolvedValue([]);
+    api.listUsers.mockResolvedValue([]);
   });
 
   it("serves the public pages without a session", () => {
