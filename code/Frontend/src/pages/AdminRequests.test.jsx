@@ -3,6 +3,7 @@ import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import AdminRequests from "./AdminRequests";
 import { api, httpError } from "../test/apiMock";
+import { setSession } from "../auth/session";
 
 vi.mock("../api/client", () => import("../test/apiMock"));
 
@@ -17,6 +18,7 @@ describe("Admin Requests page", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     api.listAccessRequests.mockResolvedValue([PAT, SAM]);
+    api.listUsers.mockResolvedValue([]);
   });
 
   it("lists pending requests with a role dropdown", async () => {
@@ -178,5 +180,92 @@ describe("Admin Requests page", () => {
     api.listAccessRequests.mockRejectedValue(httpError(403, "forbidden"));
     render(<AdminRequests />);
     expect(await screen.findByRole("alert")).toHaveTextContent("Could not load access requests.");
+  });
+});
+
+describe("Admin Requests page: users", () => {
+  const ALEX = { id: 10, name: "Alex Admin", email: "alex@example.com", role: "admin", status: "active" };
+  const KIM = { id: 11, name: "Kim Active", email: "kim@example.com", role: "script editor", status: "active" };
+  const WAITING = { id: 12, name: "Wes Waiting", email: "wes@example.com", role: "requester", status: "approved" };
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    setSession({ token: "t", email: ALEX.email, id: ALEX.id, role: "admin" });
+    api.listAccessRequests.mockResolvedValue([]);
+    api.listUsers.mockResolvedValue([ALEX, KIM, WAITING]);
+    vi.spyOn(window, "confirm").mockReturnValue(true);
+  });
+
+  it("lists users and their password status, but not a reset button for yourself", async () => {
+    render(<AdminRequests />);
+    const alex = await rowFor("alex@example.com");
+    expect(within(alex).getByText("You")).toBeInTheDocument();
+    expect(within(alex).queryByRole("button")).not.toBeInTheDocument();
+
+    const kim = await rowFor("kim@example.com");
+    expect(within(kim).getByText("Active")).toBeInTheDocument();
+    expect(within(kim).getByRole("button", { name: "Reset password for kim@example.com" })).toBeInTheDocument();
+
+    const wes = await rowFor("wes@example.com");
+    expect(within(wes).getByText("Waiting for password")).toBeInTheDocument();
+    expect(within(wes).getByRole("button", { name: "New setup link for wes@example.com" })).toBeInTheDocument();
+  });
+
+  it("resets a password after confirming, then shows the new link", async () => {
+    api.resetUserPassword.mockResolvedValue({ setup_link: LINK });
+    const user = userEvent.setup();
+    render(<AdminRequests />);
+    const kim = await rowFor("kim@example.com");
+    await user.click(within(kim).getByRole("button", { name: /Reset password/ }));
+
+    expect(window.confirm).toHaveBeenCalledWith(expect.stringContaining("kim@example.com"));
+    expect(window.confirm).toHaveBeenCalledWith(expect.stringContaining("logged out"));
+    expect(api.resetUserPassword).toHaveBeenCalledWith(11);
+    expect(await screen.findByLabelText("Setup link for kim@example.com")).toHaveValue(LINK);
+    expect(screen.getByRole("status")).toHaveTextContent("New setup link created for kim@example.com.");
+    expect(api.listUsers).toHaveBeenCalledTimes(2); // refreshed so the status is current
+  });
+
+  it("does nothing if the confirmation is declined", async () => {
+    window.confirm.mockReturnValue(false);
+    const user = userEvent.setup();
+    render(<AdminRequests />);
+    const kim = await rowFor("kim@example.com");
+    await user.click(within(kim).getByRole("button", { name: /Reset password/ }));
+
+    expect(api.resetUserPassword).not.toHaveBeenCalled();
+    expect(screen.queryByLabelText("Setup link for kim@example.com")).not.toBeInTheDocument();
+  });
+
+  it("explains that a new link replaces the old one for someone who never set a password", async () => {
+    api.resetUserPassword.mockResolvedValue({ setup_link: LINK });
+    const user = userEvent.setup();
+    render(<AdminRequests />);
+    const wes = await rowFor("wes@example.com");
+    await user.click(within(wes).getByRole("button", { name: /New setup link/ }));
+
+    expect(window.confirm).toHaveBeenCalledWith(expect.stringContaining("previous link will stop working"));
+    expect(api.resetUserPassword).toHaveBeenCalledWith(12);
+  });
+
+  it("shows why a reset failed", async () => {
+    const user = userEvent.setup();
+    render(<AdminRequests />);
+    const kim = await rowFor("kim@example.com");
+
+    api.resetUserPassword.mockRejectedValueOnce(httpError(409, "user has no account to reset\n"));
+    await user.click(within(kim).getByRole("button", { name: /Reset password/ }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("kim@example.com can no longer be reset.");
+
+    api.resetUserPassword.mockRejectedValueOnce(httpError(500, "internal error"));
+    await user.click(within(kim).getByRole("button", { name: /Reset password/ }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("Something went wrong. Please try again.");
+    expect(screen.queryByLabelText("Setup link for kim@example.com")).not.toBeInTheDocument();
+  });
+
+  it("shows an error if the users cannot load", async () => {
+    api.listUsers.mockRejectedValue(httpError(500, "internal error"));
+    render(<AdminRequests />);
+    expect(await screen.findByRole("alert")).toHaveTextContent("Could not load users.");
   });
 });

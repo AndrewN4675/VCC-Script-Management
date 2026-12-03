@@ -59,6 +59,13 @@ export const api = {
   denyAccessRequest: (id) =>
     request(`/admin/requests/${encodeURIComponent(id)}/deny`, { method: 'POST' }),
 
+  // Admin user APIs
+  listUsers: () => request('/admin/users'),
+
+  // handles reset user password: returns a new one-time setup link
+  resetUserPassword: (id) =>
+    request(`/admin/users/${encodeURIComponent(id)}/reset-password`, { method: 'POST' }),
+
   // Current user info
   getCurrentUser: () => request('/user'),
 

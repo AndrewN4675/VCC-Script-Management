@@ -52,6 +52,12 @@ describe("api client auth", () => {
 
     await api.denyAccessRequest(7);
     expect(lastCall()).toMatchObject({ url: "/api/admin/requests/7/deny", init: { method: "POST" } });
+
+    await api.listUsers();
+    expect(lastCall()).toMatchObject({ url: "/api/admin/users", init: { method: "GET" } });
+
+    await api.resetUserPassword(9);
+    expect(lastCall()).toMatchObject({ url: "/api/admin/users/9/reset-password", init: { method: "POST" } });
   });
 
   it("does not log the setup token", async () => {

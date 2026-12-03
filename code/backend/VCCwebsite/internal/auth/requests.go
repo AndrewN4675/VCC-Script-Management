@@ -24,6 +24,7 @@ var (
 
 	ErrInvalidSetupToken = errors.New("invalid or expired setup link")
 	ErrAlreadyActive     = errors.New("an active account already uses this email")
+	ErrNotResettable     = errors.New("user has no account to reset")
 )
 
 func ValidRole(role string) bool {
@@ -137,6 +138,77 @@ func InviteAdmin(name, email string) (string, error) {
 	return token, nil
 }
 
+// ManagedUser is an account an admin can issue a new setup link for.
+type ManagedUser struct {
+	ID     int64  `json:"id"`
+	Name   string `json:"name"`
+	Email  string `json:"email"`
+	Role   string `json:"role"`
+	Status string `json:"status"`
+}
+
+// ManagedUsers lists accounts that are active or approved but still waiting
+// for a password, ordered by name.
+func ManagedUsers() ([]ManagedUser, error) {
+	rows, err := DB.Query(
+		`SELECT id, name, email, role, status FROM users WHERE status IN ('active', 'approved') ORDER BY lower(name), id`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+
+	users := []ManagedUser{}
+	for rows.Next() {
+		var u ManagedUser
+		if err := rows.Scan(&u.ID, &u.Name, &u.Email, &u.Role, &u.Status); err != nil {
+			return nil, err
+		}
+		users = append(users, u)
+	}
+	return users, rows.Err()
+}
+
+// ResetPassword discards a user's password and issues a fresh setup token. The
+// account goes back to approved, so the old password and any login token stop
+// working at once, until the user sets a new password with the returned token.
+// It also re-issues a link that was lost or expired before first use. Pending
+// and denied users have no account to reset (ErrNotResettable).
+func ResetPassword(id int64) (name, email, token string, err error) {
+	token, hash, err := NewSetupToken()
+	if err != nil {
+		return "", "", "", err
+	}
+	expires := time.Now().UTC().Add(SetupTokenTTL).Format(sqliteTime)
+
+	err = DB.QueryRow(
+		`UPDATE users SET password_hash = NULL, status = 'approved', setup_token_hash = ?, setup_token_expires_at = ?
+		 WHERE id = ? AND status IN ('active', 'approved')
+		 RETURNING name, email`,
+		hash, expires, id,
+	).Scan(&name, &email)
+	if errors.Is(err, sql.ErrNoRows) {
+		return "", "", "", missingOr(id, ErrNotResettable)
+	}
+	if err != nil {
+		return "", "", "", err
+	}
+	return name, email, token, nil
+}
+
+// ResetPasswordByEmail is ResetPassword for the user with the given email.
+func ResetPasswordByEmail(email string) (token string, err error) {
+	var id int64
+	err = DB.QueryRow(`SELECT id FROM users WHERE email = ?`, NormalizeEmail(email)).Scan(&id)
+	if errors.Is(err, sql.ErrNoRows) {
+		return "", ErrUserNotFound
+	}
+	if err != nil {
+		return "", err
+	}
+	_, _, token, err = ResetPassword(id)
+	return token, err
+}
+
 // RevertApproval puts a user approved with token back to pending, e.g. when
 // the setup email could not be sent.
 func RevertApproval(id int64, token string) error {
@@ -191,7 +263,10 @@ func DenyRequest(id int64) error {
 }
 
 // notPendingErr explains why an update guarded by status = 'pending' matched nothing.
-func notPendingErr(id int64) error {
+func notPendingErr(id int64) error { return missingOr(id, ErrNotPending) }
+
+// missingOr returns ErrUserNotFound if no user has id, otherwise wrong.
+func missingOr(id int64, wrong error) error {
 	var exists int
 	err := DB.QueryRow(`SELECT 1 FROM users WHERE id = ?`, id).Scan(&exists)
 	if errors.Is(err, sql.ErrNoRows) {
@@ -200,5 +275,5 @@ func notPendingErr(id int64) error {
 	if err != nil {
 		return err
 	}
-	return ErrNotPending
+	return wrong
 }
