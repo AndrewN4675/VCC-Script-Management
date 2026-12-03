@@ -1,5 +1,5 @@
 // Shared frontend api utility file, backend requests kept here, calls helper methods instead of raw fetches, handles request setup automatically
-import { getToken } from '../auth/session';
+import { clearSession, getToken } from '../auth/session';
 
 const API_BASE = import.meta.env.VITE_API_URL || '/api';
 
@@ -20,6 +20,10 @@ async function request(path, { method = 'GET', body, headers } = {}) {
   });
 
   if (!res.ok) {
+    // A 401 on a request that carried a login token means that login is over
+    // (expired, or the account was reset or changed). Clearing the session sends
+    // the user to the login page instead of leaving them on broken screens.
+    if (res.status === 401 && getToken()) clearSession();
     const text = await res.text().catch(() => '');
     console.error(`[API Error] ${method} ${url} - ${res.status}:`, text);
     const err = new Error(text || `HTTP ${res.status}`);

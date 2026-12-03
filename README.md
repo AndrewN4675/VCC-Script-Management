@@ -106,6 +106,7 @@ To let several people use the app, run it on one always-on Windows computer (the
 
 ### Day to day
 
+- **Staying logged in:** a login lasts 8 hours and survives refreshing the page. It is kept for that browser tab only, so closing the tab, or opening a new one, means logging in again. Logging out ends it at once, and so does an admin resetting that person's password.
 - **Approving someone:** they request access on the login page. An admin opens **Access Requests**, picks a role, clicks **Approve**, then copies the link shown and sends it to them (email or Teams). The link can't be shown again.
 - **Forgotten password:** an admin clicks **Reset password** next to their name in the **Users** list and sends them the new link. This also logs them out.
 - **If the only admin forgets their password:** on the host, run

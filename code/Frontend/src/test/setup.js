@@ -6,6 +6,7 @@ import { clearSession } from "../auth/session";
 afterEach(() => {
   cleanup();
   clearSession();
+  sessionStorage.clear();
   vi.restoreAllMocks();
   window.history.replaceState(null, "", "/");
 });

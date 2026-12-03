@@ -28,7 +28,7 @@ const submit = async (email, password) => {
 describe("Login page", () => {
   beforeEach(() => vi.clearAllMocks());
 
-  it("keeps the JWT in memory, loads the role from the server and navigates", async () => {
+  it("stores the JWT for this tab, loads the role from the server and navigates", async () => {
     let tokenWhenAskingWhoAmI;
     api.login.mockResolvedValue({ token: "jwt-xyz" });
     api.getCurrentUser.mockImplementation(async () => {
@@ -43,7 +43,9 @@ describe("Login page", () => {
     expect(api.login).toHaveBeenCalledWith("pat@example.com", "correct horse battery");
     expect(tokenWhenAskingWhoAmI).toBe("jwt-xyz");
     expect(getSession()).toEqual({ token: "jwt-xyz", email: "pat@example.com", id: 3, role: "script editor" });
-    expect(JSON.stringify({ ...localStorage, ...sessionStorage })).not.toContain("jwt-xyz");
+    // Kept for this tab only: a refresh keeps you logged in, closing the tab doesn't.
+    expect(sessionStorage.getItem("vcc.session")).toContain("jwt-xyz");
+    expect(JSON.stringify({ ...localStorage })).not.toContain("jwt-xyz");
   });
 
   it("shows one message for bad credentials and stores nothing", async () => {

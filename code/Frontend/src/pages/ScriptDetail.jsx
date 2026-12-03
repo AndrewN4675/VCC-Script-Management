@@ -3,6 +3,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { useStore } from "../store";
 import Modal from "../components/Modal";
 import { useToast } from "../components/Toast";
+import { useSession } from "../auth/session";
 import { downloadResourcePdf, downloadMedicationCardPdf, downloadLabDataCardPdf } from "../utils/pdf";
 import { downloadScriptPdf, previewScriptPdf } from "../pdf/script";
 import ScriptPdfMenu from "../components/ScriptPdfMenu";
@@ -499,11 +500,8 @@ const ScriptDetail = ({ requestInlineOnly = false }) => {
   const { getById, getRequestById, requestsLoaded, updateRequest, refreshRequests } = store;
   const toast = useToast();
   // handles is admin
-  const isAdmin = (() => {
-    if (typeof window === "undefined") return false;
-    const role = (localStorage.getItem("role") || "").trim().toLowerCase();
-    return role === "admin";
-  })();
+  const session = useSession();
+  const isAdmin = session?.role === "admin";
   const useMock = import.meta.env.VITE_USE_MOCK === "true";
   const item = requestInlineOnly ? null : (getById ? getById(id) : null);
   const requestFallback = (!item && getRequestById ? getRequestById(id) : null) || requestFromState || null;
@@ -692,7 +690,7 @@ const ScriptDetail = ({ requestInlineOnly = false }) => {
     try {
       const payload = buildScriptFromForm(nextForm);
       const changeNote = overrideNote || versionNotes || "Updated";
-      const createdBy = (typeof window !== "undefined" && localStorage.getItem("user")) || "admin";
+      const createdBy = session?.email || "admin";
       const normalizedPayload = normalizeScript(payload);
       const newVersionId = nextVersionLabel();
       const newVersionEntry = { version: newVersionId, notes: changeNote, fields: normalizedPayload };
