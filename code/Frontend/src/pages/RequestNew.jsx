@@ -3,7 +3,13 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useStore } from "../store";
 import { useToast } from "../components/Toast";
 import Modal from "../components/Modal";
-import DOBDatePicker from "../components/DOBDatePicker";
+import BirthdayPicker from "../components/BirthdayPicker";
+import {
+  MAX_PATIENT_AGE,
+  formatPatientDobForPrint,
+  parseAge,
+  resolvePatientAge,
+} from "../utils/patientAge";
 import { buildScriptFromForm } from "../utils/scriptFormat";
 import { collapseDoorNoteArtifacts, dedupeArtifacts } from "../utils/artifacts";
 import hpiDiagram from "../assets/hpi-diagram.png";
@@ -1252,7 +1258,8 @@ const RequestNew = ({ mode = "request" }) => {
     },
     patient: {
       name: "",
-      date_of_birth: "",
+      age: null,
+      birthday: "",
       vitals: {
         heart_rate: "",
         respirations: "",
@@ -1950,6 +1957,19 @@ const RequestNew = ({ mode = "request" }) => {
   // handles get field
   const getField = (path) =>
     path.reduce((acc, k) => (acc ? acc[k] : undefined), form);
+  // The patient's age and birthday. This form is the only place they are set;
+  // everywhere else shows them read-only. An older script's date_of_birth is
+  // shown here as an age and birthday, and replaced by them once changed or saved.
+  const patientAge = resolvePatientAge(form?.patient);
+  const setPatientAge = (changes) =>
+    setForm((prev) => {
+      const patient = prev?.patient || {};
+      const { age, birthday } = resolvePatientAge(patient);
+      return {
+        ...prev,
+        patient: { ...patient, age, birthday, ...changes, date_of_birth: "" },
+      };
+    });
   // handles get list
   const getList = (path, fallbackFactory) => {
     const current = getField(path);
@@ -3261,18 +3281,37 @@ const RequestNew = ({ mode = "request" }) => {
                         }
                       />
                     </label>
-                    <label className="block space-y-1">
-                      <span className="text-sm text-gray-700">
-                        Date of Birth
-                      </span>
-                      <DOBDatePicker
-                        className={inputClass}
-                        value={getField(["patient", "date_of_birth"]) || ""}
-                        onChange={(nextValue) =>
-                          setField(["patient", "date_of_birth"], nextValue)
-                        }
-                      />
-                    </label>
+                    <div className="grid gap-3 sm:grid-cols-[8rem_1fr]">
+                      <label className="block space-y-1">
+                        <span className="text-sm text-gray-700">Age (years)</span>
+                        <input
+                          type="number"
+                          min={0}
+                          max={MAX_PATIENT_AGE}
+                          step={1}
+                          inputMode="numeric"
+                          className={inputClass}
+                          value={patientAge.age ?? ""}
+                          onChange={(e) =>
+                            setPatientAge({ age: parseAge(e.target.value) })
+                          }
+                        />
+                      </label>
+                      <div className="block space-y-1">
+                        <span className="text-sm text-gray-700">
+                          Birthday (MM/DD)
+                        </span>
+                        <BirthdayPicker
+                          className={inputClass}
+                          value={patientAge.birthday}
+                          onChange={(birthday) => setPatientAge({ birthday })}
+                        />
+                      </div>
+                    </div>
+                    <p className="text-xs text-gray-500">
+                      The patient stays this age whenever the script is used. The
+                      birth year on previews and downloads is worked out from it.
+                    </p>
                     <label className="block space-y-1">
                       <span className="text-sm text-gray-700">Diagnosis</span>
                       <input
@@ -5823,10 +5862,9 @@ const RequestNew = ({ mode = "request" }) => {
                       {renderInlineValue({ path: ["patient", "name"] })}
                     </li>
                     <li>
+                      {/* Read-only: age and birthday are set only in the Patient section. */}
                       <span className="font-semibold">Date of Birth:</span>{" "}
-                      {renderInlineValue({
-                        path: ["patient", "date_of_birth"],
-                      })}
+                      {formatPatientDobForPrint(form?.patient) || "-"}
                     </li>
                     <li>
                       <span className="font-semibold">Diagnosis:</span>{" "}

@@ -16,6 +16,7 @@ import {
   isLabDataCardName,
 } from "../utils/artifacts";
 import { buildScriptFromForm } from "../utils/scriptFormat";
+import { formatPatientDobForPrint } from "../utils/patientAge";
 import { normalizeScript, mapVersionHistory } from "../utils/normalize";
 
 const initialForm = {
@@ -39,7 +40,8 @@ const initialForm = {
   },
   patient: {
     name: "",
-    date_of_birth: "",
+    age: null,
+    birthday: "",
     visit_reason: "",
     context: "",
     task: "",
@@ -323,7 +325,6 @@ const fieldSections = [
     title: "Patient",
     fields: [
       { label: "Name", path: ["patient", "name"] },
-      { label: "Date of Birth", path: ["patient", "date_of_birth"] },
       { label: "Diagnosis", path: ["patient", "visit_reason"] },
       { label: "Context", path: ["patient", "context"] },
       { label: "Task", path: ["patient", "task"] },
@@ -1326,7 +1327,8 @@ const ScriptDetail = ({ requestInlineOnly = false }) => {
             <div className="font-semibold text-gray-900">Patient Snapshot</div>
             <ul className="text-sm text-gray-700 space-y-1">
               <li><span className="font-semibold">Patient:</span> {renderEditableValue({ path: ["patient", "name"], label: "Patient Name", displayValue: data?.patient?.name || empty })}</li>
-              <li><span className="font-semibold">Date of Birth:</span> {renderEditableValue({ path: ["patient", "date_of_birth"], label: "Date of Birth", displayValue: data?.patient?.date_of_birth || empty })}</li>
+              {/* Read-only: age and birthday are set only on the script form. */}
+              <li><span className="font-semibold">Date of Birth:</span> {formatPatientDobForPrint(data?.patient) || empty}</li>
               <li><span className="font-semibold">Diagnosis:</span> {renderEditableValue({ path: ["patient", "visit_reason"], label: "Patient Diagnosis", displayValue: data?.patient?.visit_reason || data?.admin?.reson_for_visit || empty })}</li>
               <li><span className="font-semibold">Context:</span> {renderEditableValue({ path: ["patient", "context"], label: "Patient Context", displayValue: data?.patient?.context || empty })}</li>
               <li><span className="font-semibold">Task:</span> {renderEditableValue({ path: ["patient", "task"], label: "Patient Task", displayValue: data?.patient?.task || empty })}</li>
