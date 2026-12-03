@@ -97,7 +97,7 @@ To let several people use the app, run it on one always-on Windows computer (the
 2. Open PowerShell in the repository folder and run it with the address people will type, and the first admin's name and email:
 
    ```powershell
-   .\start-host.ps1 -AppUrl http://VCC-DESKTOP:8080 -AdminName "Nathan Smith" -AdminEmail nathan@example.edu
+   .\start-host.ps1 -AppUrl http://VCC-DESKTOP:8080 -AdminName "Admin Name" -AdminEmail admin@example.edu
    ```
 
    Use the host's computer name or fixed address in place of `VCC-DESKTOP`. Set-password links are built from this address, so settle it before sending any links. The first run takes a few minutes. The script creates `.env` with random secrets, starts the app in the background, and prints a one-time link for the admin.
@@ -109,12 +109,21 @@ To let several people use the app, run it on one always-on Windows computer (the
 - **Approving someone:** they request access on the login page. An admin opens **Access Requests**, picks a role, clicks **Approve**, then copies the link shown and sends it to them (email or Teams). The link can't be shown again.
 - **Forgotten password:** an admin clicks **Reset password** next to their name in the **Users** list and sends them the new link. This also logs them out.
 - **If the only admin forgets their password:** on the host, run
-  `docker compose --env-file .env -f Docker\docker-compose.yml exec -e ADMIN_RESET=true -e ADMIN_EMAIL=nathan@example.edu backend ./seed-admin`
+  `docker compose --env-file .env -f Docker\docker-compose.yml exec -e ADMIN_RESET=true -e ADMIN_EMAIL=admin@example.edu backend ./seed-admin`
   and open the link it prints. Having two admins avoids this.
 - **After an update:** `git pull`, then run `.\start-host.ps1` again. Your settings and data are kept.
 - **Stopping the app:** `docker compose --env-file .env -f Docker\docker-compose.yml down`. This keeps all data. **Never add `-v`**: it deletes every account and script.
 
-Accounts live in a Docker volume on the host, and the scripts live in MongoDB, also on the host. Nothing is backed up automatically yet.
+### Backups
+
+Accounts and actors live in a Docker volume on the host, and the scripts live in MongoDB, also on the host. If the host's disk fails, they are gone, so back them up.
+
+- **Back up** (the app must be running): `.\backup-host.ps1`. This saves a dated folder under `backups\` with the accounts, actors and scripts, and keeps the newest 14. Use `-Destination E:\vcc-backups` to save to a USB drive or network share instead, and `-Keep 30` to keep more. **A backup on the same disk does not survive a disk failure**, so copy it elsewhere. Backups contain password hashes: keep them private.
+- **Restore:** `.\backup-host.ps1 -Restore .\backups\<folder>`. This replaces all current accounts and scripts with that backup, after saving the current state to a `before-restore_...` folder, which is never deleted automatically. It asks you to type `RESTORE` first (`-Force` skips the question).
+- **Every day automatically:** in Windows Task Scheduler, or once from PowerShell (change the paths):
+  `schtasks /Create /SC DAILY /ST 02:00 /TN "VCC backup" /TR "powershell -NoProfile -ExecutionPolicy Bypass -File C:\path\to\VCC-Script-Management\backup-host.ps1 -Destination E:\vcc-backups"`
+  It only works while Docker Desktop is running and you are signed in.
+- **Try a restore once** before relying on it, on a copy or a spare moment, so you know it works.
 
 ## Functionality
 

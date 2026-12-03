@@ -14,7 +14,7 @@
   Everyone else just opens the app's address in a web browser.
 
 .EXAMPLE
-  .\start-host.ps1 -AppUrl http://VCC-DESKTOP:8080 -AdminName "Nathan Smith" -AdminEmail nathan@example.edu
+  .\start-host.ps1 -AppUrl http://VCC-DESKTOP:8080 -AdminName "Admin Name" -AdminEmail admin@example.edu
 
 .EXAMPLE
   .\start-host.ps1

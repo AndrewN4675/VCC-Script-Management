@@ -185,3 +185,6 @@ sketch
 
 # Personal editor settings
 .vscode/
+
+# Backups made by backup-host.ps1 (contain password hashes)
+backups/
