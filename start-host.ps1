@@ -26,7 +26,11 @@ param(
   # Together, these create an admin invite and print a set-password link
   [string]$AdminName,
   [string]$AdminEmail,
-  [switch]$NoBrowser
+  [switch]$NoBrowser,
+  # Copy data from an older version's Docker project with this name (see "data from an older version")
+  [string]$MigrateFrom,
+  # Start empty even if data from an older version is found
+  [switch]$NoMigrate
 )
 
 $ErrorActionPreference = 'Stop'
@@ -39,6 +43,19 @@ $compose = @('compose', '--env-file', $envFile, '-f', $composeFile)
 
 if ([bool]$AdminName -ne [bool]$AdminEmail) {
   throw 'Give both -AdminName and -AdminEmail, or neither.'
+}
+if ($MigrateFrom -and $NoMigrate) {
+  throw 'Give -MigrateFrom or -NoMigrate, not both.'
+}
+
+# The project name decides what Docker calls the data volumes (<project>_mongo_data,
+# <project>_actor_db); the compose file's container_name lines are fixed names that
+# another copy of the app could already be using.
+$project = 'vcc-script-management'
+$containerNames = @()
+foreach ($line in [System.IO.File]::ReadAllLines($composeFile)) {
+  if ($line -match '^name:\s*(\S+)') { $project = $Matches[1] }
+  if ($line -match '^\s*container_name:\s*(\S+)') { $containerNames += $Matches[1] }
 }
 
 # --- helpers -----------------------------------------------------------------
@@ -63,6 +80,36 @@ function Invoke-Docker {
   $old = $ErrorActionPreference
   $ErrorActionPreference = 'Continue'
   try { & docker @args } finally { $ErrorActionPreference = $old }
+}
+
+function Test-Volume([string]$name) {
+  return [bool](Invoke-Docker volume ls -q --filter "name=^$name$")
+}
+
+# Copies an older version's data volumes into this version's, after stopping and
+# removing that version's containers. The old volumes are only read, never changed,
+# so the older version's data stays available if anything goes wrong.
+function Copy-OldData([string]$from) {
+  $old = @(Invoke-Docker ps -aq --filter "label=com.docker.compose.project=$from")
+  $old += @(Invoke-Docker ps -aq --filter "volume=${from}_mongo_data")
+  $old = @($old | Where-Object { $_ } | Select-Object -Unique)
+  if ($old.Count -gt 0) {
+    Write-Host 'Stopping the older version...'
+    Invoke-Docker stop @old | Out-Null
+    Invoke-Docker rm @old | Out-Null
+  }
+  foreach ($kind in @('mongo_data', 'actor_db')) {
+    $src = "${from}_$kind"
+    $dst = "${project}_$kind"
+    if (-not (Test-Volume $src)) { continue }
+    Write-Host "Copying $src to $dst..."
+    Invoke-Docker volume create --label "com.docker.compose.project=$project" --label "com.docker.compose.volume=$kind" $dst | Out-Null
+    Invoke-Docker run --rm -v "${src}:/from:ro" -v "${dst}:/to" --entrypoint sh mongo:7 -c 'cp -a /from/. /to/'
+    if ($LASTEXITCODE -ne 0) {
+      Invoke-Docker volume rm $dst *> $null
+      throw "Copying $src failed (see above). Nothing was lost: the older version's data is still in $src."
+    }
+  }
 }
 
 function New-Secret {
@@ -102,6 +149,63 @@ if (-not (Test-DockerRunning)) {
   throw "Docker isn't running (or isn't installed). Start Docker Desktop, wait until it says it is running, then run this again."
 }
 
+# --- data from an older version ---------------------------------------------------
+# Before October 2026 the compose file didn't fix the project name, so Docker named the
+# data volumes after the folder the code was in (for example myfolder_mongo_data). This
+# version always uses <project>_..., so on its first run, offer to copy older data across.
+# This runs before .env is touched, so a refusal below changes nothing.
+
+$migrated = $false
+if (-not (Test-Volume "${project}_mongo_data") -and -not $NoMigrate) {
+  $candidates = @(Invoke-Docker volume ls -q |
+    Where-Object { $_ -match '_mongo_data$' -and $_ -ne "${project}_mongo_data" } |
+    ForEach-Object { $_ -replace '_mongo_data$', '' })
+  $from = ''
+  if ($MigrateFrom) {
+    if ($candidates -notcontains $MigrateFrom) { throw "There is no data volume named ${MigrateFrom}_mongo_data to copy from." }
+    $from = $MigrateFrom
+  } elseif ($candidates.Count -gt 0) {
+    Write-Host ''
+    Write-Host 'Found data from an older version of the app:' -ForegroundColor Yellow
+    $candidates | ForEach-Object { Write-Host "  $_" }
+    $hint = "Run again with -MigrateFrom <one of the names above> to copy it, or -NoMigrate to start empty."
+    try {
+      if ($candidates.Count -eq 1) {
+        $answer = Read-Host "Copy '$($candidates[0])' into this version? The original is kept unchanged. [Y/n]"
+        if ($answer -match '^\s*(y|yes)?\s*$') { $from = $candidates[0] }
+      } else {
+        $answer = (Read-Host 'Type the name to copy into this version, or press Enter to start empty').Trim()
+        if ($answer) {
+          if ($candidates -notcontains $answer) { throw "'$answer' is not one of the names listed. $hint" }
+          $from = $answer
+        }
+      }
+    } catch [System.Management.Automation.PSInvalidOperationException] {
+      throw "Found data from an older version ($($candidates -join ', ')). $hint"
+    }
+    if (-not $from) { throw "Nothing was changed. $hint" }
+  }
+  if ($from) {
+    Copy-OldData $from
+    $migrated = $true
+  }
+}
+
+# A container with one of this app's fixed names, but from another copy of the app,
+# would stop it from starting.
+# (All labels are read and the project picked out here: a format like {{.Label "x"}}
+# would need inner quotes, which Windows PowerShell strips from native arguments.)
+$existing = @(Invoke-Docker ps -a --format '{{.Names}}|{{.Labels}}')
+if ($LASTEXITCODE -ne 0) { throw 'Could not list Docker containers (see above).' }
+foreach ($row in $existing) {
+  $name, $labels = "$row" -split '\|', 2
+  $owner = ''
+  if ($labels -match '(?:^|,)com\.docker\.compose\.project=([^,]*)') { $owner = $Matches[1] }
+  if (($containerNames -contains $name) -and ($owner -ne $project)) {
+    throw "A container named '$name' from another copy of the app (Docker project '$owner') is in the way. If you no longer need that copy, remove the container with: docker stop $name; docker rm $name   (its data stays in its volumes; to bring that data into this version instead, run this script with -MigrateFrom $owner)."
+  }
+}
+
 # --- .env --------------------------------------------------------------------
 
 if (-not (Test-Path $envFile)) {
@@ -117,8 +221,7 @@ if (-not (Get-EnvValue 'JWT_SECRET')) {
 # MongoDB only accepts its password on a fresh install, so only set one if its
 # data volume doesn't exist yet. It is not reachable from the network anyway.
 if (-not (Get-EnvValue 'MONGO_PASSWORD')) {
-  $mongoVolume = Invoke-Docker volume ls -q --filter 'name=^vcc-script-management_mongo_data$'
-  if (-not $mongoVolume) {
+  if (-not (Test-Volume "${project}_mongo_data")) {
     Set-EnvValue 'MONGO_PASSWORD' (New-Secret)
     Write-Host 'Generated a random MONGO_PASSWORD'
   }
@@ -178,6 +281,17 @@ while ((Get-Date) -lt $deadline) {
 }
 if (-not $ready) {
   throw "The app didn't answer at $localUrl within 2 minutes. See what it printed with: docker compose --env-file .env -f Docker\docker-compose.yml logs backend"
+}
+
+# Check the copied scripts are readable with the database login this version uses
+# (the app keeps running without MongoDB, so a mismatch would otherwise go unnoticed).
+if ($migrated) {
+  $count = Invoke-Docker @compose exec -T mongodb sh -c 'mongosh vccwebsite --quiet -u $MONGO_INITDB_ROOT_USERNAME -p $MONGO_INITDB_ROOT_PASSWORD --authenticationDatabase admin --eval db.scripts.countDocuments\(\)'
+  if ($LASTEXITCODE -eq 0 -and "$count".Trim() -match '^\d+$') {
+    Write-Host "Copied the older version's data: $("$count".Trim()) scripts." -ForegroundColor Green
+  } else {
+    Write-Warning "The older version's data was copied, but this version can't sign in to its database. If the older version's .env set MONGO_USER or MONGO_PASSWORD, put the same lines in this .env and run this script again. The original data is untouched."
+  }
 }
 
 # --- first admin -------------------------------------------------------------

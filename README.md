@@ -47,10 +47,18 @@ Go 1.25.1 is required only when building or running the backend outside Docker. 
 2. Start MongoDB and the backend from the repository root:
 
    ```bash
-   docker compose -f Docker/docker-compose.yml up --build mongodb backend
+   docker compose --env-file .env -f Docker/docker-compose.yml up --build mongodb backend
    ```
 
-   The backend refuses to start without `JWT_SECRET`. Copy `.env.example` to `.env` in the repository root and set `JWT_SECRET` (the file explains how to generate one); the other settings have development defaults. The backend is available at `http://localhost:8080`. The container initializes MongoDB and includes the SQLite actor database shipped in the repository; there is no separate seed command.
+   The backend refuses to start without `JWT_SECRET`. Copy `.env.example` to `.env` in the repository root and set `JWT_SECRET` (the file explains how to generate one); the other settings have development defaults. Keep `--env-file .env` in every `docker compose` command: Compose otherwise looks for `.env` next to the compose file (in `Docker/`), not in the repository root, and fails with "JWT_SECRET must be set". The backend is available at `http://localhost:8080`. The container initializes MongoDB and includes the SQLite actor database shipped in the repository; there is no separate seed command.
+
+   Create your own admin account to log in with (once, with the backend running; choose your own name, email and an 8+ character password):
+
+   ```bash
+   docker compose --env-file .env -f Docker/docker-compose.yml exec -e ADMIN_NAME="Your Name" -e ADMIN_EMAIL=you@example.com -e ADMIN_PASSWORD="choose-a-password" backend ./seed-admin
+   ```
+
+   Accounts are kept in a Docker volume, so they survive restarts and rebuilds. To run the app for a team on a shared computer, see "Hosting for a team" below.
 
 3. In a second terminal, install and start the active frontend:
 
@@ -103,6 +111,16 @@ To let several people use the app, run it on one always-on Windows computer (the
    Use the host's computer name or fixed address in place of `VCC-DESKTOP`. Set-password links are built from this address, so settle it before sending any links. The first run takes a few minutes. The script creates `.env` with random secrets, starts the app in the background, and prints a one-time link for the admin.
 3. Open the printed link and choose a password. The link works once and expires after 48 hours.
 4. From a second computer, open the same address you gave `-AppUrl` and check you can log in. If it doesn't load, Windows Firewall is the usual cause; the script prints the one command that opens it (run it in an Administrator PowerShell).
+
+### Upgrading a computer that ran an older version
+
+Versions from before October 2026 stored their data in Docker volumes named after the folder the code was in. The first time you run `.\start-host.ps1`, it looks for that data and offers to copy it into this version: answer **Y**. It stops the older version's containers, copies its scripts and actors, and checks that the scripts can be read. The original volumes are only read, never changed, so the older data stays available if anything goes wrong.
+
+- If it lists more than one older copy, type the name of the one to keep.
+- If the older version's `.env` set `MONGO_USER` or `MONGO_PASSWORD`, put the same lines in this `.env` first. The script warns you if it can't read the copied scripts.
+- To start empty instead, run `.\start-host.ps1 -NoMigrate`.
+
+Logins from the older version don't carry over (it didn't keep them), so create the admin with `-AdminName` and `-AdminEmail` as in the setup steps above.
 
 ### Day to day
 
