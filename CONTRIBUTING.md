@@ -50,8 +50,10 @@ Copy-Item .env.example .env.local
 Run the backend and frontend in separate terminals. In the first terminal, from the repository root:
 
 ```powershell
-docker compose -f Docker/docker-compose.yml up --build mongodb backend
+docker compose --env-file .env -f Docker/docker-compose.yml up --build mongodb backend
 ```
+
+Keep `--env-file .env` in every `docker compose` command. Without it Compose looks for `.env` next to the compose file (in `Docker/`) and fails with "JWT_SECRET must be set". To log in locally you need an account; see step 2 of the README's installation steps for the one command that creates an admin.
 
 In a second terminal:
 
@@ -151,8 +153,8 @@ The repository includes shell-based checks in [`tests`](tests). Review each scri
 When changing the Docker image or Compose configuration, validate the backend image from the repository root:
 
 ```powershell
-docker compose -f Docker/docker-compose.yml config
-docker compose -f Docker/docker-compose.yml build backend
+docker compose --env-file .env -f Docker/docker-compose.yml config
+docker compose --env-file .env -f Docker/docker-compose.yml build backend
 ```
 
 Do not add a second root-level Dockerfile. The canonical backend image definition is [`Docker/Dockerfile`](Docker/Dockerfile), and Compose references it explicitly.
