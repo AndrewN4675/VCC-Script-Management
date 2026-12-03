@@ -39,7 +39,9 @@ const Login = () => {
       navigate("/dashboard");
     } catch (err) {
       clearSession();
-      setError(err?.status === 401 ? "Invalid email or password." : "Login failed. Please try again.");
+      if (err?.status === 401) setError("Invalid email or password.");
+      else if (err?.status === 429) setError("Too many failed attempts. Please wait a few minutes and try again.");
+      else setError("Login failed. Please try again.");
     } finally {
       setBusy(false);
     }

@@ -153,6 +153,19 @@ old_login=$(curl -s -X POST "$BASE_URL/api/login" -H "Content-Type: application/
 check "Old /api/login route no longer logs anyone in" \
     "$(echo "$old_login" | grep -q '"token"' || echo true)"
 
+# ── Lockout after repeated wrong passwords ────────────────────────────────────
+# Uses a made-up email, so it only locks that address (for a few minutes).
+
+LOCK_EMAIL="lockout.$RUN_ID@example.com"
+for attempt in 1 2 3 4 5; do
+    run_test "Wrong password, attempt $attempt" 401 POST /api/auth/login \
+        "{\"email\":\"$LOCK_EMAIL\",\"password\":\"wrong-$attempt\"}"
+done
+run_test "Locked out after 5 failures" 429 POST /api/auth/login \
+    "{\"email\":\"$LOCK_EMAIL\",\"password\":\"wrong-6\"}"
+run_test "Admin is not affected by another email's lockout" 200 POST /api/auth/login \
+    "{\"email\":\"$ADMIN_EMAIL\",\"password\":\"$ADMIN_PASSWORD\"}"
+
 # ── JWT on protected route (GET /api/user) ────────────────────────────────────
 
 run_test "Valid token is accepted" 200 GET /api/user "" "Bearer $token"

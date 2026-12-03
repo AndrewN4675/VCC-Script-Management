@@ -55,6 +55,15 @@ describe("Login page", () => {
     expect(getSession()).toBeNull();
   });
 
+  it("tells people to wait after too many failed attempts", async () => {
+    api.login.mockRejectedValue(httpError(429, "too many failed attempts; try again later"));
+    renderLogin();
+    await submit("pat@example.com", "wrong");
+
+    expect(await screen.findByRole("alert")).toHaveTextContent("Too many failed attempts. Please wait a few minutes");
+    expect(getSession()).toBeNull();
+  });
+
   it("clears the session if loading the user fails after login", async () => {
     api.login.mockResolvedValue({ token: "jwt-xyz" });
     api.getCurrentUser.mockRejectedValue(httpError(401, "invalid token"));
