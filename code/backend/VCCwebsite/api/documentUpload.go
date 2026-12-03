@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"net/http"
+	"strconv"
 	"strings"
 	"time"
 
@@ -388,7 +389,10 @@ func buildFilterFromQuery(r *http.Request) bson.M {
 		filter["patient.name"] = bson.M{"$regex": patientName, "$options": "i"}
 	}
 	if age := query.Get("patient_age"); age != "" {
-		filter["patient.age"] = age
+		// Age is stored as a number, so a string filter would never match.
+		if n, err := strconv.Atoi(strings.TrimSpace(age)); err == nil {
+			filter["patient.age"] = n
+		}
 	}
 	if gender := query.Get("patient_gender"); gender != "" {
 		filter["patient.gender"] = bson.M{"$regex": gender, "$options": "i"}

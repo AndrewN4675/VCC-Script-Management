@@ -1,5 +1,5 @@
 // Turns a stored script version into the plain values the PDF templates render.
-import { getAgeFromDob } from "../../utils/patientAge";
+import { formatPatientDobForPrint } from "../../utils/patientAge";
 
 // handles get
 const get = (obj, path, fallback = "") => path.reduce((acc, k) => (acc ? acc[k] : undefined), obj) ?? fallback;
@@ -174,8 +174,9 @@ export function buildScriptViewModel(item = {}, versionObj) {
   const modifiedDate = modifiedRaw && !Number.isNaN(new Date(modifiedRaw).getTime()) ? new Date(modifiedRaw) : new Date();
   const caseModified = formatLongDate(modifiedDate);
 
-  const dob = firstText(f("patient", "date_of_birth"), f("patient", "dob"));
-  const age = getAgeFromDob(dob, modifiedDate);
+  // The patient is always the age the script says; the birth year is worked out
+  // for today, the day this PDF is made.
+  const dob = formatPatientDobForPrint(fields.patient, new Date());
 
   const vitals = fields.patient?.vitals || {};
   const hr = positive(vitals.heart_rate);
@@ -246,7 +247,7 @@ export function buildScriptViewModel(item = {}, versionObj) {
     ].map(([label, value, options]) => ({ label, value: toLines(value).join("\n"), ...options })),
     doorNote: {
       patientName,
-      dob: dob ? `${dob}${age === null ? "" : ` (${age}y as of ${caseModified})`}` : "",
+      dob,
       reasonForVisit: firstText(f("admin", "reson_for_visit"), f("patient", "visit_reason")),
       vitalsIncluded: includesDoorNoteVitals(fields.patient?.vitals_included_on_door_note),
       heartRate: hr ? `${hr} beats per minute` : "",

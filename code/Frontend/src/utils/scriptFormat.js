@@ -1,3 +1,5 @@
+import { resolvePatientAge } from "./patientAge";
+
 // builds script object
 // from the minimal Request New form fields.
 
@@ -457,7 +459,12 @@ export function buildScriptFromForm(f = {}) {
     },
     patient: {
       name: f.patient?.name || 'Unknown',
-      date_of_birth: f.patient?.date_of_birth || '',
+      // Age and birthday replace date_of_birth; an older script's date_of_birth
+      // is converted here (age as of today) and not saved again.
+      ...(() => {
+        const { age, birthday } = resolvePatientAge(f.patient);
+        return { age, birthday };
+      })(),
       vitals: {
         heart_rate: Number(f.patient?.vitals?.heart_rate || 0),
         respirations: Number(f.patient?.vitals?.respirations || 0),

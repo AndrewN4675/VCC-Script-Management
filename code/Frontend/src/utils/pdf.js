@@ -1,6 +1,6 @@
 import { jsPDF } from "jspdf";
 import hpiDiagramDataUrl from "../assets/hpi-diagram.png?inline";
-import { formatDobWithAge } from "./patientAge";
+import { formatPatientDobForPrint, getPatientAge } from "./patientAge";
 
 // handles get
 const get = (obj, path, fallback = "") =>
@@ -179,7 +179,7 @@ export async function downloadMedicationCardPdf(
     get(versionObj, ["med_hist"], null) ||
     {};
   const patientName = pad(get(fields, ["patient", "name"], "")) || "Patient";
-  const patientAge = pad(get(fields, ["patient", "age"], ""));
+  const patientAge = getPatientAge(fields?.patient);
   const fieldRows = normalizeMedicationRows(medHist?.medications || []);
   const apiRows = await fetchMedicationRowsByDocumentId(item?.id);
   const prescribedMeds = apiRows.length ? apiRows : fieldRows;
@@ -290,7 +290,7 @@ export async function downloadMedicationCardPdf(
   doc.setTextColor(COLORS.body);
   doc.text(`Patient Name: ${patientName}`, margin, y);
   y += 16;
-  doc.text(`Patient Age: ${patientAge || "N/A"}`, margin, y);
+  doc.text(`Patient Age: ${patientAge ?? "N/A"}`, margin, y);
   y += 16;
 
   drawMedicationTable(
@@ -438,13 +438,7 @@ export function downloadLabDataCardPdf(
   const fields =
     versionObj?.fields || item?.versions?.[0]?.fields || item?.fields || {};
   const patientName = pad(get(fields, ["patient", "name"], "")) || "Patient";
-  const patientDob = pad(
-    get(
-      fields,
-      ["patient", "date_of_birth"],
-      get(fields, ["patient", "dob"], ""),
-    ),
-  );
+  const patientDob = formatPatientDobForPrint(fields?.patient);
   const vitalRows = buildDerivedVitalRows(fields);
   const notes = buildDerivedLabNotes(fields);
 
@@ -786,12 +780,7 @@ export function createDoorNotePdfFile(script = {}, fileName = "") {
   drawTitle("Door Note and Learner Instruction");
   drawSection("Instructions to Learners:");
   drawField("Patient Name", get(fields, ["patient", "name"], ""));
-  const patientDob = get(
-    fields,
-    ["patient", "date_of_birth"],
-    get(fields, ["patient", "dob"], ""),
-  );
-  drawField("Date of Birth", formatDobWithAge(patientDob));
+  drawField("Date of Birth", formatPatientDobForPrint(fields?.patient));
   if (includeDoorNoteVitals) {
     drawListField("Vital Signs", vitalLines);
   } else {
