@@ -4,7 +4,7 @@
 
 ## What's New (User Facing)
 
-- Scripts can now be imported following a JSON file structure
+- Scripts can now be imported and exported following a JSON file structure
 - Admin invite command and copyable setup links
 - Hyperlinked text is now underlined throughout the application
 - Patient body marks are now red circled (were hearts)
@@ -16,7 +16,6 @@ This sprint, our team focused on making the platform more useful for the VCC's m
 
 ## Unfinished Work
 
-We were unable to fully finish the script export to JSON system due to its high system complexity as well as it being a lesser priority for our client at the moment, when compared to the script import system.
 
 ## Completed Issues/User Stories
 
@@ -27,11 +26,10 @@ Here are links to the issues that we completed in this sprint:
 - [Patient Age from Birth Day/Month](https://github.com/AndrewN4675/VCC-Script-Management/issues/11)
 - [Hyperlink Hover Underline](https://github.com/AndrewN4675/VCC-Script-Management/issues/15)
 - [Symptom Diagram Dots](https://github.com/AndrewN4675/VCC-Script-Management/issues/14)
+- [Script JSON Export](https://github.com/AndrewN4675/VCC-Script-Management/issues/36)
 
 ## Incomplete Issues/User Stories
 
-- [Script JSON Export](https://github.com/AndrewN4675/VCC-Script-Management/issues/36)
-  - High implementation complexity, and lower priority from client compared to the script importing system
 
 ## Code Files for Review
 
@@ -47,7 +45,7 @@ All files which were actively developed on during this sprint are available thro
 
 Here's what went well:
 
-- Succesfully delivered 5 features that were at the top of the clients requests
+- Succesfully delivered 6 features that were at the top of the clients requests
 - Teamwork was much smoother and each person understanded their role and expectations for the sprint
 - Increased comfort working in the system now with more knowledge of its structure and design
 
