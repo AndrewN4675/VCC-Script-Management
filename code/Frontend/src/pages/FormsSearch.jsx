@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState, useRef } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import FormsListRow from "./FormsListRow";
 import Modal from "../components/Modal";
@@ -142,6 +142,20 @@ const buildRequestPayloadFromLibraryItem = (item, scriptFields) => {
   };
 };
 
+// Handles validation of JSON files. Files that are not scripts or are missing required sections will be rejected
+const REQUIRED_SECTIONS = ["admin", "patient", "sp", "med_hist", "special"];
+
+const validateScriptJson = (data) => {
+  if (!data || typeof data !== "object" || Array.isArray(data)) {
+    return "File must contain a single script object.";
+  }
+  const missing = REQUIRED_SECTIONS.filter(
+    (key) => !data[key] || typeof data[key] !== "object" || Array.isArray(data[key])
+  );
+  if (missing.length) return `Missing sections: ${missing.join(", ")}`;
+  return "";
+};
+
 // handles forms search
 const FormsSearch = () => {
   const {
@@ -153,6 +167,7 @@ const FormsSearch = () => {
     createRequest,
     updateRequest,
     deleteRequest,
+    addItem,
   } = useStore();
   const navigate = useNavigate();
   const location = useLocation();
@@ -459,7 +474,7 @@ const FormsSearch = () => {
       if (!fields || typeof fields !== "object") {
         throw new Error("Script data could not be loaded.");
       }
-      const name = String(fields.admin?.diagnosis || fields.admin?.reson_for_visit || item.id || "script")
+      const name = String(fields.admin?.reson_for_visit || fields.admin?.diagnosis || "Untitled")
         .trim()
         .replace(/[\\/:*?"<>|]+/g, "");
       downloadJson(buildScriptFromForm(fields), `${name || "script"}.json`);
@@ -467,6 +482,37 @@ const FormsSearch = () => {
       toast.show(err?.message || "Export failed", { type: "error" });
     }
   };
+
+
+  const fileInputRef = useRef(null);
+
+  // Reads, parses, and validates the chosen file, then saves it to the library
+  const onImportFile = async (e) => {
+    const file = e.target.files?.[0];
+    e.target.value = "";
+    if (!file) return;
+    try {
+      const text = await file.text();
+      let data;
+      try {
+        data = JSON.parse(text);
+      } catch {
+        throw new Error("That file isn't valid JSON.");
+      }
+      const problem = validateScriptJson(data);
+      if (problem) throw new Error(problem);
+
+      // fill in any missing fields so the script has the full structure the app expects
+      const script = buildScriptFromForm(data);
+      const { id, _id, versions, createdAt, ...payload } = script;
+      await addItem(payload);
+      setResults(null);
+      toast.show("Script imported", { type: "success" });
+    } catch (err) {
+      toast.show(err?.message || "Import failed", { type: "error" });
+    }
+  };
+
   const visible = (results || items).filter((it) => !it.draftOf);
   const visibleWithPublishMeta = useMemo(
     () =>
@@ -570,15 +616,23 @@ const FormsSearch = () => {
             onClick={onDownloadTemplate}
             className="inline-flex items-center justify-center rounded-md border border-[#981e32] px-4 py-2 text-sm font-semibold text-[#981e32] hover:bg-[#981e32] hover:text-white"
           >
-            Download template JSON
+            Download Blank Script
           </button>
 
           <button
             type="button"
+            onClick={() => fileInputRef.current?.click()}
             className="inline-flex items-center justify-center rounded-md border border-[#981e32] px-4 py-2 text-sm font-semibold text-[#981e32] hover:bg-[#981e32] hover:text-white"
           >
-            Import Script as JSON
+            Import Script
           </button>
+          <input
+            ref={fileInputRef}
+            type="file"
+            accept=".json,application/json"
+            className="hidden"
+            onChange={onImportFile}
+          />
         </div>
       ) : null}
 
