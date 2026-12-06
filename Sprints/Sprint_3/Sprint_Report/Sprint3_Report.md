@@ -14,9 +14,6 @@
 
 This sprint, our team focused on making the platform more useful for the VCC's migration and everyday script management. To support the transition, we added JSON-based script imports and made onboarding easier with an admin invite command and copyable setup links. We also improved the everyday experience by underlining hyperlinks, changing patient body marks from hearts to red circles, and ensuring patient ages remain consistent when scripts are downloaded. Together, these updates bring the platform closer to being ready for the client to use as its primary script management tool. We learned that preparing a platform for adoption means balancing migration tools with usability improvements that support day-to-day work.
 
-## Unfinished Work
-
-
 ## Completed Issues/User Stories
 
 Here are links to the issues that we completed in this sprint:
@@ -27,9 +24,6 @@ Here are links to the issues that we completed in this sprint:
 - [Hyperlink Hover Underline](https://github.com/AndrewN4675/VCC-Script-Management/issues/15)
 - [Symptom Diagram Dots](https://github.com/AndrewN4675/VCC-Script-Management/issues/14)
 - [Script JSON Export](https://github.com/AndrewN4675/VCC-Script-Management/issues/36)
-
-## Incomplete Issues/User Stories
-
 
 ## Code Files for Review
 
