@@ -10,6 +10,8 @@ export const api = {
   listAccessRequests: vi.fn(),
   approveAccessRequest: vi.fn(),
   denyAccessRequest: vi.fn(),
+  listUsers: vi.fn(),
+  resetUserPassword: vi.fn(),
 };
 
 // httpError mimics the errors api/client.js throws.

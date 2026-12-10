@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { api } from "./client";
-import { setSession } from "../auth/session";
+import { getSession, getToken, setSession } from "../auth/session";
 
 const jsonResponse = (body, status = 200) =>
   new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } });
@@ -18,7 +18,30 @@ describe("api client auth", () => {
     return { url, init, body: init.body ? JSON.parse(init.body) : undefined };
   };
 
-  it("attaches the in-memory JWT as a Bearer token", async () => {
+  it("ends the session when the server rejects the login token", async () => {
+    setSession({ token: "jwt-old", email: "a@example.com", id: 1, role: "admin" });
+    fetchMock.mockResolvedValueOnce(new Response("invalid token\n", { status: 401 }));
+    await expect(api.getCurrentUser()).rejects.toMatchObject({ status: 401 });
+    expect(getSession()).toBeNull();
+    expect(sessionStorage.getItem("vcc.session")).toBeNull();
+  });
+
+  it("keeps the session after other errors", async () => {
+    setSession({ token: "jwt-ok", email: "a@example.com", id: 1, role: "requester" });
+    for (const status of [400, 403, 404, 500]) {
+      fetchMock.mockResolvedValueOnce(new Response("nope", { status }));
+      await expect(api.getCurrentUser()).rejects.toMatchObject({ status });
+    }
+    expect(getToken()).toBe("jwt-ok");
+  });
+
+  it("a wrong password at login is not a session ending", async () => {
+    fetchMock.mockResolvedValueOnce(new Response("invalid email or password\n", { status: 401 }));
+    await expect(api.login("a@example.com", "wrong")).rejects.toMatchObject({ status: 401 });
+    expect(getSession()).toBeNull();
+  });
+
+  it("attaches the stored JWT as a Bearer token", async () => {
     setSession({ token: "jwt-abc", role: "admin" });
     await api.getCurrentUser();
     expect(lastCall().init.headers.Authorization).toBe("Bearer jwt-abc");
@@ -52,6 +75,12 @@ describe("api client auth", () => {
 
     await api.denyAccessRequest(7);
     expect(lastCall()).toMatchObject({ url: "/api/admin/requests/7/deny", init: { method: "POST" } });
+
+    await api.listUsers();
+    expect(lastCall()).toMatchObject({ url: "/api/admin/users", init: { method: "GET" } });
+
+    await api.resetUserPassword(9);
+    expect(lastCall()).toMatchObject({ url: "/api/admin/users/9/reset-password", init: { method: "POST" } });
   });
 
   it("does not log the setup token", async () => {

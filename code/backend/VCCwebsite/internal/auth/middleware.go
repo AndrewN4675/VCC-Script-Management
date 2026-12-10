@@ -12,7 +12,10 @@ import (
 	"github.com/golang-jwt/jwt/v5"
 )
 
-const TokenTTL = time.Hour
+// TokenTTL is how long a login lasts. A full working day is fine: the user's
+// role and status are re-read from the database on every request, so a reset,
+// a role change or a disabled account takes effect at once, not at expiry.
+const TokenTTL = 8 * time.Hour
 
 type AuthMiddleware struct {
 	secret []byte

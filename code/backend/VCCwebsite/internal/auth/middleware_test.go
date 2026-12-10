@@ -61,8 +61,8 @@ func TestIssueAndVerifyToken(t *testing.T) {
 	if _, _, err := jwt.NewParser().ParseUnverified(tok, &raw); err != nil {
 		t.Fatal(err)
 	}
-	if ttl := raw.ExpiresAt.Sub(raw.IssuedAt.Time); ttl != time.Hour {
-		t.Errorf("token lifetime = %v, want 1h", ttl)
+	if ttl := raw.ExpiresAt.Sub(raw.IssuedAt.Time); ttl != 8*time.Hour {
+		t.Errorf("token lifetime = %v, want 8h", ttl)
 	}
 }
 

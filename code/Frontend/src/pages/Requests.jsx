@@ -3,7 +3,7 @@ import { Link, useLocation } from "react-router-dom";
 import { useStore } from "../store";
 import { useToast } from "../components/Toast";
 import { useSession } from "../auth/session";
-import { formatTitleWithDobAge } from "../utils/patientAge";
+import { formatTitleWithAge } from "../utils/patientAge";
 import { collapseDoorNoteArtifacts, dedupeArtifacts } from "../utils/artifacts";
 
 const STORAGE_KEY = "mock-request-statuses";
@@ -129,8 +129,10 @@ const resolveDisplayTitleForVersion = (request, versionKey = "request-draft") =>
   const raw = request?.raw || request || {};
   const selectedFields = resolveVersionFields(request, versionKey);
   const reasonForVisit = resolveVersionReasonForVisit(request, versionKey);
-  const dob = resolveRequestDob(raw, selectedFields);
-  return formatTitleWithDobAge(reasonForVisit || request?.title || "Untitled", dob) || "Untitled";
+  // Age and birthday when set; otherwise an older request's date of birth, wherever it was stored.
+  const storedPatient = selectedFields?.patient || raw?.draft_script?.patient || raw?.patient || {};
+  const patient = { ...storedPatient, date_of_birth: resolveRequestDob(raw, selectedFields) };
+  return formatTitleWithAge(reasonForVisit || request?.title || "Untitled", patient) || "Untitled";
 };
 
 // handles build script from request
