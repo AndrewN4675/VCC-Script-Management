@@ -183,19 +183,26 @@ if ($Restore) {
   Invoke-Docker @compose stop backend
   Assert-Docker 'Stopping the app'
 
-  Write-Host 'Restoring accounts and actors...'
-  Invoke-Docker @compose cp (Join-Path $source 'data\.') 'backend:/app/data'
-  Assert-Docker 'Restoring the data files'
+  try {
+    Write-Host 'Restoring accounts and actors...'
+    Invoke-Docker @compose cp (Join-Path $source 'data\.') 'backend:/app/data'
+    Assert-Docker 'Restoring the data files'
 
-  Write-Host 'Restoring scripts into MongoDB...'
-  Invoke-Docker @compose cp (Join-Path $source 'mongo.archive.gz') "mongodb:$mongoArchive"
-  Assert-Docker 'Copying the dump into MongoDB'
-  # Drop the whole database first, so collections created after the backup don't survive the restore.
-  Invoke-Docker @compose exec -T mongodb sh -c "mongosh $mongoDb --quiet $mongoAuth --eval db.dropDatabase\(\)"
-  Assert-Docker 'Clearing the current scripts'
-  Invoke-Docker @compose exec -T mongodb sh -c "mongorestore --quiet --nsInclude=$mongoDb.* --archive=$mongoArchive --gzip $mongoAuth"
-  Assert-Docker 'The MongoDB restore'
-  Invoke-Docker @compose exec -T mongodb rm -f $mongoArchive
+    Write-Host 'Restoring scripts into MongoDB...'
+    Invoke-Docker @compose cp (Join-Path $source 'mongo.archive.gz') "mongodb:$mongoArchive"
+    Assert-Docker 'Copying the dump into MongoDB'
+    # Drop the whole database first, so collections created after the backup don't survive the restore.
+    Invoke-Docker @compose exec -T mongodb sh -c "mongosh $mongoDb --quiet $mongoAuth --eval db.dropDatabase\(\)"
+    Assert-Docker 'Clearing the current scripts'
+    Invoke-Docker @compose exec -T mongodb sh -c "mongorestore --quiet --nsInclude=$mongoDb.* --archive=$mongoArchive --gzip $mongoAuth"
+    Assert-Docker 'The MongoDB restore'
+    Invoke-Docker @compose exec -T mongodb rm -f $mongoArchive
+  } catch {
+    # Start the app again anyway: restoring the safety backup needs it running.
+    Write-Host 'Starting the app again...'
+    Invoke-Docker @compose start backend
+    throw "$($_.Exception.Message) The restore did not finish, so the data may be incomplete. Put back the previous state with: .\backup-host.ps1 -Restore `"$safety`""
+  }
 
   Write-Host 'Starting the app...'
   Invoke-Docker @compose start backend
