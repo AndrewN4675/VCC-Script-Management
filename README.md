@@ -119,15 +119,24 @@ The options are the same, spelled `--app-url` on Linux and `-AppUrl` on Windows 
    ```
 
    Then log out and back in (over SSH: type `exit`, then reconnect), so the first command takes effect. Check with `docker ps`, which should work without `sudo`. **Run the scripts as your normal user, never with `sudo`.**
-2. In the repository folder, run the script with the address people will type, and the first admin's name and email:
+2. Download the code into your home folder (install git first with `sudo apt install git` if `git` isn't found):
+
+   ```bash
+   cd ~
+   git clone https://github.com/AndrewN4675/VCC-Script-Management.git
+   cd VCC-Script-Management
+   ```
+
+   This folder is where everything below runs, and where `git pull` fetches updates later.
+3. In the repository folder, run the script with the address people will type, and the first admin's name and email:
 
    ```bash
    ./start-host.sh --app-url http://SERVER-NAME:8080 --admin-name "Admin Name" --admin-email admin@example.edu
    ```
 
    Use the server's name, or its address from `hostname -I`, in place of `SERVER-NAME`. Set-password links are built from this address, so settle it before sending any links. The first run takes a few minutes. The script creates `.env` with random secrets, starts the app in the background and prints a one-time link for the admin. If it says "Permission denied", run `chmod +x start-host.sh backup-host.sh` once.
-3. Open the printed link and choose a password. The link works once and expires after 48 hours.
-4. From a second computer, open the address you gave `--app-url` and check you can log in. If it doesn't load and the server's `ufw` firewall is on, run `sudo ufw allow 8080/tcp`.
+4. Open the printed link and choose a password. The link works once and expires after 48 hours.
+5. From a second computer, open the address you gave `--app-url` and check you can log in. If it doesn't load and the server's `ufw` firewall is on, run `sudo ufw allow 8080/tcp`.
 
 The app starts again by itself whenever Docker starts, including after a reboot, without anyone logging in.
 

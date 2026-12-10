@@ -147,18 +147,23 @@ if [ -n "$restore" ]; then
 
   echo 'Stopping the app...'
   dc stop backend
+  # If anything below fails, start the app again anyway: restoring the safety backup needs it running.
+  trap 'echo "Starting the app again..." >&2; dc start backend >&2 || true
+    echo "The restore did not finish, so the data may be incomplete. Put back the previous state with:" >&2
+    echo "  ./backup-host.sh --restore \"$safety\"" >&2' EXIT
   echo 'Restoring accounts and actors...'
-  dc cp "$source_dir/data/." backend:/app/data || die 'Restoring the data files failed (see above). The safety backup is in '"$safety"
+  dc cp "$source_dir/data/." backend:/app/data || die 'Restoring the data files failed (see above).'
   echo 'Restoring scripts into MongoDB...'
   dc cp "$source_dir/mongo.archive.gz" "mongodb:$mongo_archive" || die 'Copying the dump into MongoDB failed (see above).'
   # Drop the whole database first, so collections created after the backup don't survive the restore.
   dc exec -T mongodb sh -c "mongosh $mongo_db --quiet $mongo_auth --eval 'db.dropDatabase()'" >/dev/null ||
     die 'Clearing the current scripts failed (see above).'
   dc exec -T mongodb sh -c "mongorestore --quiet --nsInclude='$mongo_db.*' --archive=$mongo_archive --gzip $mongo_auth" ||
-    die 'The MongoDB restore failed (see above). The safety backup is in '"$safety"
+    die 'The MongoDB restore failed (see above).'
   dc exec -T mongodb rm -f "$mongo_archive" || true
   echo 'Starting the app...'
   dc start backend
+  trap - EXIT
 
   echo
   echo "Restored from $source_dir"
